@@ -428,26 +428,26 @@ function show() {
   screen = 'quiz';
   if (S.i >= S.items.length) return finish();
   const it = S.items[S.i], q = it.q;
-  let body;
-  if (it.mc) {
-    const ch = q.ch ? Object.entries(q.ch) : CIRC.split('').map(c => [c, '']);
-    body = `<div class="qtext">${esc(q.full)}</div>
-      <div class="choices">${ch.map(([c, t], i) => `<button data-c="${i + 1}"><b>${c}</b> ${esc(t)}</button>`).join('')}</div>
-      <div class="kbd" style="margin-top:6px">キー 1〜5 で回答 / P でパス</div>`;
-  } else if (q.ctx || !it.text) {
-    body = `<div class="statement">下線部・空欄 <mark>(${esc(it.label)})</mark> の内容は正しい？</div>
-      <div class="qtext" style="margin-top:10px;font-size:15px">${highlight(q.full, it.label)}</div>`;
-  } else {
-    body = `<div class="statement">${esc(it.text)}</div>
-      <details class="stem"><summary>問題文（前提）を表示</summary>${esc(stemOf(q))}</details>`;
-  }
-  const ox = (it.mc ? '' : `<div class="ox"><button data-ox="1">○<div class="kbd">正しい（←/O）</div></button><button data-ox="0">×<div class="kbd">誤り（→/X）</div></button></div>`)
-    + `<div class="passrow"><button class="btn ghost" data-pass>パス（わからない${it.mc ? '・P' : '・↓/P'}）</button></div>`;
   // 図表：画像があれば問題文のすぐ下に出す（ローカルのファイルで開いたときは画像が無いので原本PDFへ）
   const figs = q.img && !PDF_BASE
     ? `<div class="figs">${q.img.map(n => `<a href="fig/${encodeURIComponent(n)}" target="_blank" rel="noopener"><img src="fig/${encodeURIComponent(n)}" alt="第${q.e}回 問${q.q}の図表"></a>`).join('')}<div class="kbd">図をタップすると拡大します</div></div>` : '';
   const figNote = q.fig && !figs ? `<div class="note" style="margin-bottom:10px">📊 図・表を含む問題です → ${pdfLink(q)}</div>` : '';
-  document.getElementById('app').innerHTML = `<div class="card">${header(it)}${figNote}${body}${figs}${ox}<div id="res"></div><div id="memoArea">${memoBar(it)}</div></div>`;
+  let body;
+  if (it.mc) {
+    const ch = q.ch ? Object.entries(q.ch) : CIRC.split('').map(c => [c, '']);
+    body = `<div class="qtext">${esc(q.full)}</div>${figs}
+      <div class="choices">${ch.map(([c, t], i) => `<button data-c="${i + 1}"><b>${c}</b> ${esc(t)}</button>`).join('')}</div>
+      <div class="kbd" style="margin-top:6px">キー 1〜5 で回答 / P でパス</div>`;
+  } else if (q.ctx || !it.text) {
+    body = `<div class="statement">下線部・空欄 <mark>(${esc(it.label)})</mark> の内容は正しい？</div>
+      <div class="qtext" style="margin-top:10px;font-size:15px">${highlight(q.full, it.label)}</div>${figs}`;
+  } else {
+    body = `<div class="statement">${esc(it.text)}</div>
+      <details class="stem"><summary>問題文（前提）を表示</summary>${esc(stemOf(q))}</details>${figs}`;
+  }
+  const ox = (it.mc ? '' : `<div class="ox"><button data-ox="1">○<div class="kbd">正しい（←/O）</div></button><button data-ox="0">×<div class="kbd">誤り（→/X）</div></button></div>`)
+    + `<div class="passrow"><button class="btn ghost" data-pass>パス（わからない${it.mc ? '・P' : '・↓/P'}）</button></div>`;
+  document.getElementById('app').innerHTML = `<div class="card">${header(it)}${figNote}${body}${ox}<div id="res"></div><div id="memoArea">${memoBar(it)}</div></div>`;
   bindMemoBar(it);
   document.getElementById('quit').onclick = e => { e.preventDefault(); finish(); };
   document.querySelectorAll('[data-ox]').forEach(b => b.onclick = () => answerOX(+b.dataset.ox === 1));
