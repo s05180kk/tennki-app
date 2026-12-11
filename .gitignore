@@ -1,5 +1,6 @@
 # 試験問題（著作物・無断転載禁止）は含めない
 気象予報士試験_過去問/
+*.xlsx
 app/public/data.js
 
 # 依存・生成物
@@ -15,3 +16,4 @@ app/.wrangler/
 .env*
 !.env.example
 secrets.json
+/.cloudflare/

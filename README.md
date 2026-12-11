@@ -5,6 +5,7 @@
 - **○× 一問一答**：正誤問題の各文 (a)〜(d) を1文ずつ出題します。正誤は公式解答例の正解番号から自動で割り出します。
 - **五択 過去問**：本番と同じ形式で1問ずつ出題します。
 - 学習記録（正答率・苦手）はブラウザに保存し、Cloudflare 上で使うときは端末間で同期します。
+- **メモ帳**：解いている途中でわからない単語や文章を「📝 わからない語句をメモ」で控え、後から「調べた」チェックと意味のノートをつけて整理できます（端末間で同期）。
 
 > 試験問題は無断転載が禁止されているため、このリポジトリには問題PDFも、そこから生成した `data.js` も含めていません。
 > 問題データは手元のPDFから生成し、Cloudflare の KV に直接アップロードします。
@@ -14,7 +15,7 @@
 | パス | 内容 |
 | --- | --- |
 | `app/public/index.html` | アプリ本体（1ファイル） |
-| `app/src/index.ts` | Cloudflare Worker：Access の認証、問題データの配信、学習記録の同期API |
+| `app/src/index.ts` | Cloudflare Worker：Access の認証、問題データの配信、学習記録・メモの同期API（`/api/stats`・`/api/memos`） |
 | `app/cloudflare.config.ts` | Worker の設定（`cf` CLI 用） |
 | `tools/` | 過去問PDF → `data.js` の生成と、KV へのアップロード |
 
@@ -26,6 +27,7 @@
   - `config:access`：Access 検証の設定 `{"teamDomain": "<チーム名>.cloudflareaccess.com", "aud": "<AUD タグ>"}`
   - `data:data.js`：問題データ
   - `stats:<メールアドレス>`：ユーザーごとの学習記録
+  - `memos:<メールアドレス>`：ユーザーごとのメモ（削除は `{"del":1}` の印を残して他の端末に伝えます）
 
 ## 問題データの作成とアップロード（Windows）
 
