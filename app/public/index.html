@@ -73,6 +73,11 @@ a{color:var(--accent)}
 .memo textarea{width:100%;box-sizing:border-box;min-height:56px;margin-top:6px;font:inherit;font-size:14px;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);resize:vertical}
 .memo .ml{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:13px;margin-top:6px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:var(--card);padding:8px 14px;border-radius:999px;font-size:14px;z-index:9;opacity:.92}
+.figs{margin:12px 0 4px;text-align:center}
+.figs a{display:block;margin-bottom:8px}
+.figs img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+.passrow{text-align:center;margin-top:10px}
+.passrow button{min-width:50%}
 select{font-size:14px;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)}
 @media (max-width:520px){.stats{grid-template-columns:repeat(2,1fr)}.mode{grid-template-columns:1fr}}
 </style>
@@ -425,7 +430,7 @@ function show() {
     const ch = q.ch ? Object.entries(q.ch) : CIRC.split('').map(c => [c, '']);
     body = `<div class="qtext">${esc(q.full)}</div>
       <div class="choices">${ch.map(([c, t], i) => `<button data-c="${i + 1}"><b>${c}</b> ${esc(t)}</button>`).join('')}</div>
-      <div class="kbd" style="margin-top:6px">キー 1〜5 で回答</div>`;
+      <div class="kbd" style="margin-top:6px">キー 1〜5 で回答 / P でパス</div>`;
   } else if (q.ctx || !it.text) {
     body = `<div class="statement">下線部・空欄 <mark>(${esc(it.label)})</mark> の内容は正しい？</div>
       <div class="qtext" style="margin-top:10px;font-size:15px">${highlight(q.full, it.label)}</div>`;
@@ -433,22 +438,29 @@ function show() {
     body = `<div class="statement">${esc(it.text)}</div>
       <details class="stem"><summary>問題文（前提）を表示</summary>${esc(stemOf(q))}</details>`;
   }
-  const ox = it.mc ? '' : `<div class="ox"><button data-ox="1">○<div class="kbd">正しい（←/O）</div></button><button data-ox="0">×<div class="kbd">誤り（→/X）</div></button></div>`;
-  const figNote = q.fig ? `<div class="note" style="margin-bottom:10px">📊 図・表を含む問題です（図中の文字が本文に混ざることがあります）→ ${pdfLink(q)}</div>` : '';
-  document.getElementById('app').innerHTML = `<div class="card">${header(it)}${figNote}${body}${ox}<div id="res"></div><div id="memoArea">${memoBar(it)}</div></div>`;
+  const ox = (it.mc ? '' : `<div class="ox"><button data-ox="1">○<div class="kbd">正しい（←/O）</div></button><button data-ox="0">×<div class="kbd">誤り（→/X）</div></button></div>`)
+    + `<div class="passrow"><button class="btn ghost" data-pass>パス（わからない${it.mc ? '・P' : '・↓/P'}）</button></div>`;
+  // 図表：画像があれば問題文のすぐ下に出す（ローカルのファイルで開いたときは画像が無いので原本PDFへ）
+  const figs = q.img && !PDF_BASE
+    ? `<div class="figs">${q.img.map(n => `<a href="fig/${encodeURIComponent(n)}" target="_blank" rel="noopener"><img src="fig/${encodeURIComponent(n)}" alt="第${q.e}回 問${q.q}の図表"></a>`).join('')}<div class="kbd">図をタップすると拡大します</div></div>` : '';
+  const figNote = q.fig && !figs ? `<div class="note" style="margin-bottom:10px">📊 図・表を含む問題です → ${pdfLink(q)}</div>` : '';
+  document.getElementById('app').innerHTML = `<div class="card">${header(it)}${figNote}${body}${figs}${ox}<div id="res"></div><div id="memoArea">${memoBar(it)}</div></div>`;
   bindMemoBar(it);
   document.getElementById('quit').onclick = e => { e.preventDefault(); finish(); };
   document.querySelectorAll('[data-ox]').forEach(b => b.onclick = () => answerOX(+b.dataset.ox === 1));
   document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => answerMC(+b.dataset.c));
+  document.querySelector('[data-pass]').onclick = () => it.mc ? answerMC(0) : answerOX(null);
   S.answered = false;
 }
 
-function after(ok, html) {
+// パスは「わからなかった」として不正解と同じく記録し、苦手の復習に入るようにする
+function after(ok, html, pass) {
   S.answered = true;
   const it = S.items[S.i];
   record(it.key, ok);
-  S.results.push({it, ok});
-  document.getElementById('res').innerHTML = `<div class="result ${ok ? 'ok' : 'ng'}"><b>${ok ? '正解！' : '不正解'}</b>　${html}</div>
+  S.results.push({it, ok, pass});
+  const p = document.querySelector('[data-pass]'); if (p) p.disabled = true;
+  document.getElementById('res').innerHTML = `<div class="result ${ok ? 'ok' : 'ng'}"><b>${ok ? '正解！' : pass ? 'パス' : '不正解'}</b>　${html}</div>
     <div class="foot"><span class="note">${pdfLink(it.q)}</span><button class="btn" id="next">次へ（Enter）</button></div>`;
   document.getElementById('next').onclick = next;
   document.getElementById('next').focus();
@@ -458,26 +470,26 @@ function next() { S.i++; show(); }
 function answerOX(v) {
   if (S.answered) return;
   const it = S.items[S.i];
-  const ok = v === it.correct;
+  const pass = v === null, ok = !pass && v === it.correct;
   document.querySelectorAll('[data-ox]').forEach(b => {
     b.disabled = true;
-    if ((+b.dataset.ox === 1) === it.correct) b.classList.add('right'); else if ((+b.dataset.ox === 1) === v) b.classList.add('wrong');
+    if ((+b.dataset.ox === 1) === it.correct) b.classList.add('right'); else if (!pass && (+b.dataset.ox === 1) === v) b.classList.add('wrong');
   });
   const q = it.q;
-  after(ok, `この文は <b>${it.correct ? '正しい（○）' : '誤り（×）'}</b>。　<span class="note">本問の正解：${q.ans.map(n => CIRC[n - 1]).join('または')}</span>`);
+  after(ok, `この文は <b>${it.correct ? '正しい（○）' : '誤り（×）'}</b>。　<span class="note">本問の正解：${q.ans.map(n => CIRC[n - 1]).join('または')}</span>`, pass);
 }
 
 function answerMC(c) {
   if (S.answered) return;
   const it = S.items[S.i], q = it.q;
-  const ok = q.ac || q.ans.includes(c);
+  const pass = c === 0, ok = !pass && (q.ac || q.ans.includes(c));
   document.querySelectorAll('[data-c]').forEach(b => {
     b.disabled = true; const n = +b.dataset.c;
     if (q.ans.includes(n) || q.ac) b.classList.add('right'); else if (n === c) b.classList.add('wrong');
   });
   let msg = q.ac ? '本問は公式に「全員正解」扱いです。' : `正解は <b>${q.ans.map(n => CIRC[n - 1]).join(' または ')}</b>`;
   if (q.tf) msg += `<div class="note" style="margin-top:4px">${q.tf.map(([l, t, c]) => `(${l}) ${c ? '正' : '誤'}`).join('　')}</div>`;
-  after(ok, msg);
+  after(ok, msg, pass);
 }
 
 function finish() {
@@ -489,13 +501,13 @@ function finish() {
     <div class="stats" style="margin:12px 0">
       <div class="stat"><b>${r.length}</b><span>解答数</span></div>
       <div class="stat"><b>${ok}</b><span>正解</span></div>
-      <div class="stat"><b>${r.length - ok}</b><span>不正解</span></div>
+      <div class="stat"><b>${r.length - ok}</b><span>不正解（うちパス ${r.filter(x => x.pass).length}）</span></div>
       <div class="stat"><b>${r.length ? Math.round(ok / r.length * 100) : 0}%</b><span>正答率</span></div>
     </div>
-    ${wrong.length ? `<h2 style="font-size:15px">間違えた問題</h2><ul class="list">${wrong.map(({it}) => `<li>第${it.q.e}回 ${kindName(it.q.k)} 問${it.q.q}${it.mc ? '' : ' (' + esc(it.label) + ')'}：${esc((it.text || it.q.full).slice(0, 70))}… ${it.mc ? '' : `→ <b>${it.correct ? '○' : '×'}</b>`}　${pdfLink(it.q)}</li>`).join('')}</ul>` : '<p>全問正解です！</p>'}
+    ${wrong.length ? `<h2 style="font-size:15px">間違えた・パスした問題</h2><ul class="list">${wrong.map(({it}) => `<li>${S.results.find(x => x.it === it)?.pass ? '<span class="tag">パス</span>' : ''}第${it.q.e}回 ${kindName(it.q.k)} 問${it.q.q}${it.mc ? '' : ' (' + esc(it.label) + ')'}：${esc((it.text || it.q.full).slice(0, 70))}… ${it.mc ? '' : `→ <b>${it.correct ? '○' : '×'}</b>`}　${pdfLink(it.q)}</li>`).join('')}</ul>` : '<p>全問正解です！</p>'}
     <div class="foot">
       <button class="btn ghost" id="home">ホームへ</button>
-      ${wrong.length ? '<button class="btn sub" id="retry">間違えた問題をもう一度</button>' : ''}
+      ${wrong.length ? '<button class="btn sub" id="retry">間違えた・パスした問題をもう一度</button>' : ''}
       <button class="btn" id="again">続けて出題</button>
     </div></div>`;
   document.getElementById('home').onclick = home;
@@ -509,7 +521,8 @@ document.addEventListener('keydown', e => {
   if (['SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
   if (S.answered) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); next(); } return; }
   const it = S.items[S.i];
-  if (it.mc) { const n = +e.key; if (n >= 1 && n <= 5) answerMC(n); }
+  if (['p', 'P'].includes(e.key) || (!it.mc && e.key === 'ArrowDown')) { e.preventDefault(); it.mc ? answerMC(0) : answerOX(null); }
+  else if (it.mc) { const n = +e.key; if (n >= 1 && n <= 5) answerMC(n); }
   else if (['ArrowLeft', 'o', 'O', '1'].includes(e.key)) answerOX(true);
   else if (['ArrowRight', 'x', 'X', '2'].includes(e.key)) answerOX(false);
 });

@@ -47,6 +47,15 @@ export default {
 				headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "private, no-cache", "X-Robots-Tag": "noindex, nofollow" },
 			});
 		}
+		// 問題の図表画像（KV の fig:<問題ID>-<番号>.<png|jpg>）
+		const fig = url.pathname.match(/^\/fig\/(\d+-[GS]\d+-\d+\.(png|jpg))$/);
+		if (fig) {
+			const img = await env.KV.get(`fig:${fig[1]}`, { type: "arrayBuffer", cacheTtl: 3600 });
+			if (!img) return text("図が見つかりません。", 404);
+			return new Response(img, {
+				headers: { "Content-Type": fig[2] === "png" ? "image/png" : "image/jpeg", "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex, nofollow" },
+			});
+		}
 		const api = url.pathname.match(/^\/api\/(stats|memos)$/);
 		if (api) {
 			const name = api[1];

@@ -5,8 +5,10 @@
   "scripts": {
     "extract": "node extract.mjs ../気象予報士試験_過去問 work/txt",
     "parse": "node parse.js work/txt work/q.json",
-    "build": "npm run extract && npm run parse && node build-data.js",
-    "upload": "cf kv keys put data:data.js --namespace-id 3082396d801b4597b57d0d22eafcda52 --file ../app/public/data.js"
+    "build": "npm run extract && npm run parse && node figs.js && node build-data.js",
+    "upload": "cd ../app && npx cf kv keys put data:data.js --namespace-id 3082396d801b4597b57d0d22eafcda52 --file public/data.js",
+    "figs": "node figs.js",
+    "upload-figs": "node upload-figs.js"
   },
   "dependencies": {
     "pdfjs-dist": "4.10.38"
