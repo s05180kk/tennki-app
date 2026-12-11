@@ -42,7 +42,7 @@ export default {
 		const url = new URL(request.url);
 		if (url.pathname === "/data.js") {
 			// 問題データを入れ替えたらすぐ反映されるよう、エッジでのキャッシュは最短（60秒）にする
-			const data = await env.KV.get("data:data.js", { type: "stream", cacheTtl: 60 });
+			const data = await env.KV.get("data:v2", { type: "stream", cacheTtl: 60 });
 			if (!data) return text("問題データがまだアップロードされていません。", 404);
 			return new Response(data, {
 				headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "private, no-cache", "X-Robots-Tag": "noindex, nofollow" },

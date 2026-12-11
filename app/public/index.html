@@ -57,6 +57,9 @@ button.wrong{border-color:var(--ng)!important;background:var(--ng-weak)!importan
 .result{margin-top:14px;padding:12px 14px;border-radius:10px;font-size:15px}
 .result.ok{background:var(--ok-weak);color:var(--ok)}
 .result.ng{background:var(--ng-weak);color:var(--ng)}
+.expl{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:14px;line-height:1.7}
+.expl .lbl{font-size:11.5px;color:var(--muted);margin-bottom:4px}
+.expl p{margin:4px 0}
 .result b{font-size:17px}
 .foot{display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:8px;flex-wrap:wrap}
 a{color:var(--accent)}
@@ -454,13 +457,19 @@ function show() {
 }
 
 // パスは「わからなかった」として不正解と同じく記録し、苦手の復習に入るようにする
-function after(ok, html, pass) {
+// 誤りの記述の解説（AI 作成）。rows は [label, text] の配列
+function explHtml(rows, withLabel) {
+  if (!rows.length) return '';
+  return `<div class="expl"><div class="lbl">💡 どこが誤りか（AI作成の解説・誤りを含む可能性あり）</div>${
+    rows.map(([l, t]) => `<p>${withLabel ? `<b>(${esc(l)})</b> ` : ''}${esc(t)}</p>`).join('')}</div>`;
+}
+function after(ok, html, pass, expl = '') {
   S.answered = true;
   const it = S.items[S.i];
   record(it.key, ok);
   S.results.push({it, ok, pass});
   const p = document.querySelector('[data-pass]'); if (p) p.disabled = true;
-  document.getElementById('res').innerHTML = `<div class="result ${ok ? 'ok' : 'ng'}"><b>${ok ? '正解！' : pass ? 'パス' : '不正解'}</b>　${html}</div>
+  document.getElementById('res').innerHTML = `<div class="result ${ok ? 'ok' : 'ng'}"><b>${ok ? '正解！' : pass ? 'パス' : '不正解'}</b>　${html}</div>${expl}
     <div class="foot"><span class="note">${pdfLink(it.q)}</span><button class="btn" id="next">次へ（Enter）</button></div>`;
   document.getElementById('next').onclick = next;
   document.getElementById('next').focus();
@@ -476,7 +485,8 @@ function answerOX(v) {
     if ((+b.dataset.ox === 1) === it.correct) b.classList.add('right'); else if (!pass && (+b.dataset.ox === 1) === v) b.classList.add('wrong');
   });
   const q = it.q;
-  after(ok, `この文は <b>${it.correct ? '正しい（○）' : '誤り（×）'}</b>。　<span class="note">本問の正解：${q.ans.map(n => CIRC[n - 1]).join('または')}</span>`, pass);
+  after(ok, `この文は <b>${it.correct ? '正しい（○）' : '誤り（×）'}</b>。　<span class="note">本問の正解：${q.ans.map(n => CIRC[n - 1]).join('または')}</span>`, pass,
+    !it.correct && q.ex?.[it.label] ? explHtml([[it.label, q.ex[it.label]]], false) : '');
 }
 
 function answerMC(c) {
@@ -489,7 +499,8 @@ function answerMC(c) {
   });
   let msg = q.ac ? '本問は公式に「全員正解」扱いです。' : `正解は <b>${q.ans.map(n => CIRC[n - 1]).join(' または ')}</b>`;
   if (q.tf) msg += `<div class="note" style="margin-top:4px">${q.tf.map(([l, t, c]) => `(${l}) ${c ? '正' : '誤'}`).join('　')}</div>`;
-  after(ok, msg, pass);
+  const rows = [...(q.tf || []), ...(q.tfc || [])].filter(([l, , c]) => !c && q.ex?.[l]).map(([l]) => [l, q.ex[l]]);
+  after(ok, msg, pass, explHtml(rows, true));
 }
 
 function finish() {
