@@ -90,8 +90,9 @@ select{font-size:14px;padding:5px 8px;border-radius:8px;border:1px solid var(--l
 <script src="data.js"></script>
 <script>
 const D = window.QDATA || [];
-// 原本PDFはローカルで開いたときだけリンクする（サーバーには置かない）
-const PDF_BASE = location.protocol === 'file:' ? '../../' : null;
+// ファイルを直接開いたとき（Worker なし）は、図表画像を tools/work/figs から読む
+const LOCAL = location.protocol === 'file:';
+const figSrc = n => LOCAL ? `../../tools/work/figs/${encodeURIComponent(n)}` : `fig/${encodeURIComponent(n)}`;
 const CIRC = '①②③④⑤';
 const LS_KEY = 'wxq-stats-v1', LS_PREF = 'wxq-pref-v1';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -100,7 +101,7 @@ let stats = load(LS_KEY, {});
 const LS_MEMO = 'wxq-memos-v1';
 let memos = load(LS_MEMO, {}); // id -> {text, note, src, done, c, t}（削除は {del:1, t}）
 const exams = [...new Set(D.map(q => q.e))].sort((a, b) => a - b);
-const examLabel = Object.fromEntries(D.map(q => [q.e, q.pdf.split('/')[1].replace('_', ' ')]));
+const examLabel = Object.fromEntries(D.map(q => [q.e, q.el]));
 let pref = Object.assign({mode: 'ox', exams: exams.slice(), kinds: ['G', 'S'], filter: 'all', order: 'random', count: 20}, load(LS_PREF, {}));
 
 // ---------- build item pools ----------
@@ -117,7 +118,10 @@ const OX = oxItems(), MC = mcItems();
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const kindName = k => k === 'G' ? '一般知識' : '専門知識';
-const pdfLink = q => !PDF_BASE ? `<span>原本：第${q.e}回 ${kindName(q.k)} ${q.p}ページ</span>` : `<a href="${encodeURI(PDF_BASE + q.pdf)}#page=${q.p}" target="_blank" rel="noopener">原本PDF（${q.p}ページ）を開く</a>`;
+const srcText = q => `出典：${esc(q.el)} ${kindName(q.k)} 問${q.q}`;
+// 備考（Excel の L 列）。「解答例※…」は答えに関わるので回答後に、それ以外（選択肢が図・表など）は問題と一緒に出す
+const nbBefore = q => q.nb && !/^解答例/.test(q.nb) ? `<div class="note" style="margin:8px 0">※ ${esc(q.nb)}</div>` : '';
+const nbAfter = q => q.nb && /^解答例/.test(q.nb) ? `<div class="note" style="margin-top:8px">※ ${esc(q.nb)}</div>` : '';
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 function pool() {
@@ -191,7 +195,7 @@ function home() {
     </div>
   </div>
   <div class="card note">
-    正誤は各回の公式解答例から自動で割り出しています。図や表を使う問題は「原本PDF」で確認してください。
+    問題と正誤は過去問の Excel（各回の公式解答例に基づく）から作っています。誤りの記述の解説は AI 作成のため、誤りを含む可能性があります。
     学習記録はこのブラウザに保存され、サイトとして開いたときは他の端末とも同期されます。
     <div style="margin-top:8px"><button class="btn ghost" id="reset">学習記録をリセット</button></div>
   </div>`;
@@ -428,10 +432,10 @@ function show() {
   screen = 'quiz';
   if (S.i >= S.items.length) return finish();
   const it = S.items[S.i], q = it.q;
-  // 図表：画像があれば問題文のすぐ下に出す（ローカルのファイルで開いたときは画像が無いので原本PDFへ）
-  const figs = q.img && !PDF_BASE
-    ? `<div class="figs">${q.img.map(n => `<a href="fig/${encodeURIComponent(n)}" target="_blank" rel="noopener"><img src="fig/${encodeURIComponent(n)}" alt="第${q.e}回 問${q.q}の図表"></a>`).join('')}<div class="kbd">図をタップすると拡大します</div></div>` : '';
-  const figNote = q.fig && !figs ? `<div class="note" style="margin-bottom:10px">📊 図・表を含む問題です → ${pdfLink(q)}</div>` : '';
+  // 図表：画像があれば問題文のすぐ下に出す
+  const figs = q.img
+    ? `<div class="figs">${q.img.map(n => `<a href="${figSrc(n)}" target="_blank" rel="noopener"><img src="${figSrc(n)}" alt="第${q.e}回 問${q.q}の図表"></a>`).join('')}<div class="kbd">図をタップすると拡大します</div></div>` : '';
+  const figNote = q.fig && !figs ? `<div class="note" style="margin-bottom:10px">📊 図・表を含む問題です</div>` : '';
   let body;
   if (it.mc) {
     const ch = q.ch ? Object.entries(q.ch) : CIRC.split('').map(c => [c, '']);
@@ -447,7 +451,7 @@ function show() {
   }
   const ox = (it.mc ? '' : `<div class="ox"><button data-ox="1">○<div class="kbd">正しい（←/O）</div></button><button data-ox="0">×<div class="kbd">誤り（→/X）</div></button></div>`)
     + `<div class="passrow"><button class="btn ghost" data-pass>パス（わからない${it.mc ? '・P' : '・↓/P'}）</button></div>`;
-  document.getElementById('app').innerHTML = `<div class="card">${header(it)}${figNote}${body}${ox}<div id="res"></div><div id="memoArea">${memoBar(it)}</div></div>`;
+  document.getElementById('app').innerHTML = `<div class="card">${header(it)}${figNote}${body}${nbBefore(q)}${ox}<div id="res"></div><div id="memoArea">${memoBar(it)}</div></div>`;
   bindMemoBar(it);
   document.getElementById('quit').onclick = e => { e.preventDefault(); finish(); };
   document.querySelectorAll('[data-ox]').forEach(b => b.onclick = () => answerOX(+b.dataset.ox === 1));
@@ -461,7 +465,7 @@ function show() {
 function explHtml(rows, withLabel) {
   if (!rows.length) return '';
   return `<div class="expl"><div class="lbl">💡 どこが誤りか（AI作成の解説・誤りを含む可能性あり）</div>${
-    rows.map(([l, t]) => `<p>${withLabel ? `<b>(${esc(l)})</b> ` : ''}${esc(t)}</p>`).join('')}</div>`;
+    rows.map(([l, t]) => `<p>${withLabel ? `<b>${/[①-⑤]/.test(l) ? esc(l) : `(${esc(l)})`}</b> ` : ''}${esc(t)}</p>`).join('')}</div>`;
 }
 function after(ok, html, pass, expl = '') {
   S.answered = true;
@@ -470,7 +474,7 @@ function after(ok, html, pass, expl = '') {
   S.results.push({it, ok, pass});
   const p = document.querySelector('[data-pass]'); if (p) p.disabled = true;
   document.getElementById('res').innerHTML = `<div class="result ${ok ? 'ok' : 'ng'}"><b>${ok ? '正解！' : pass ? 'パス' : '不正解'}</b>　${html}</div>${expl}
-    <div class="foot"><span class="note">${pdfLink(it.q)}</span><button class="btn" id="next">次へ（Enter）</button></div>`;
+    ${nbAfter(it.q)}<div class="foot"><span class="note">${srcText(it.q)}</span><button class="btn" id="next">次へ（Enter）</button></div>`;
   document.getElementById('next').onclick = next;
   document.getElementById('next').focus();
 }
@@ -515,7 +519,7 @@ function finish() {
       <div class="stat"><b>${r.length - ok}</b><span>不正解（うちパス ${r.filter(x => x.pass).length}）</span></div>
       <div class="stat"><b>${r.length ? Math.round(ok / r.length * 100) : 0}%</b><span>正答率</span></div>
     </div>
-    ${wrong.length ? `<h2 style="font-size:15px">間違えた・パスした問題</h2><ul class="list">${wrong.map(({it}) => `<li>${S.results.find(x => x.it === it)?.pass ? '<span class="tag">パス</span>' : ''}第${it.q.e}回 ${kindName(it.q.k)} 問${it.q.q}${it.mc ? '' : ' (' + esc(it.label) + ')'}：${esc((it.text || it.q.full).slice(0, 70))}… ${it.mc ? '' : `→ <b>${it.correct ? '○' : '×'}</b>`}　${pdfLink(it.q)}</li>`).join('')}</ul>` : '<p>全問正解です！</p>'}
+    ${wrong.length ? `<h2 style="font-size:15px">間違えた・パスした問題</h2><ul class="list">${wrong.map(({it}) => `<li>${S.results.find(x => x.it === it)?.pass ? '<span class="tag">パス</span>' : ''}第${it.q.e}回 ${kindName(it.q.k)} 問${it.q.q}${it.mc ? '' : ' (' + esc(it.label) + ')'}：${esc((it.text || it.q.full).slice(0, 70))}… ${it.mc ? '' : `→ <b>${it.correct ? '○' : '×'}</b>`}</li>`).join('')}</ul>` : '<p>全問正解です！</p>'}
     <div class="foot">
       <button class="btn ghost" id="home">ホームへ</button>
       ${wrong.length ? '<button class="btn sub" id="retry">間違えた・パスした問題をもう一度</button>' : ''}

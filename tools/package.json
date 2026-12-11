@@ -1,16 +1,13 @@
 {
   "name": "wxq-tools",
   "private": true,
-  "description": "気象予報士試験の過去問PDFから一問一答アプリ用データを生成するスクリプト",
+  "description": "気象予報士試験の学科過去問 Excel から一問一答アプリ用データを生成するスクリプト",
   "scripts": {
-    "extract": "node extract.mjs ../気象予報士試験_過去問 work/txt",
-    "parse": "node parse.js work/txt work/q.json",
-    "build": "npm run extract && npm run parse && node figs.js && node build-data.js",
-    "upload": "cd ../app && npx cf kv keys put data:v2 --namespace-id 3082396d801b4597b57d0d22eafcda52 --file public/data.js",
+    "parse": "node parse-xlsx.js",
     "figs": "node figs.js",
+    "build": "node parse-xlsx.js && node figs.js && node build-data.js",
+    "expl-to-xlsx": "node expl-to-xlsx.js",
+    "upload": "cd ../app && npx cf kv keys put data:v2 --namespace-id 3082396d801b4597b57d0d22eafcda52 --file public/data.js",
     "upload-figs": "node upload-figs.js"
-  },
-  "dependencies": {
-    "pdfjs-dist": "4.10.38"
   }
 }
